@@ -1,0 +1,90 @@
+name: Build custom Android candidate
+on:
+  workflow_dispatch:
+  push:
+    paths: ['custom.patch', 'base-commit', 'prepare.sh', '.github/workflows/candidate.yml']
+  workflow_run:
+    workflows: ['Check upstream stable']
+    types: [completed]
+permissions:
+  contents: read
+concurrency:
+  group: custom-candidate
+  cancel-in-progress: false
+jobs:
+  select:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.choose.outputs.ref }}
+      code: ${{ steps.choose.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: choose
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api repos/MetrolistGroup/Metrolist/releases/latest --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          ref=$(cat base-commit)
+          if [[ "$GITHUB_EVENT_NAME" != push ]]; then
+            ref=$(gh api "repos/MetrolistGroup/Metrolist/commits/$tag" --jq .sha)
+          fi
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]]
+          releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          last=$(jq -r '[.[] | select((.draft or .prerelease) == false and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+-custom[.][1-9][0-9]*$")) and any(.assets[]; .name == "Metrolist-Custom-arm64.apk" and .state == "uploaded"))] | max_by(.tag_name | split(".") | last | tonumber) | .tag_name // "v0.0.0-custom.158"' <<< "$releases")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run && "${last%-custom.*}" == "$tag" ]]; then exit 0; fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "code=$(("${last##*.}" + 1))" >> "$GITHUB_OUTPUT"
+  build:
+    needs: select
+    if: needs.select.outputs.ref != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BUILD_CODE: ${{ needs.select.outputs.code }}
+      TARGET: ${{ needs.select.outputs.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: overlay
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: MetrolistGroup/Metrolist
+          ref: ${{ needs.select.outputs.ref }}
+          path: upstream
+          submodules: recursive
+          persist-credentials: false
+      - name: Apply and verify customizations
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          base=$(cat ../overlay/base-commit)
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$base" != "$TARGET" ]]; then git fetch --no-tags --depth=1 origin "$base"; fi
+          bash ../overlay/prepare.sh
+      - uses: ./upstream/.github/actions/setup-jdk
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          accept-android-sdk-licenses: false
+      - name: Build without release credentials
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          android --sdk="$ANDROID_HOME" --no-metrics sdk install 'platforms;android-37.2' 'build-tools;37.0.0' 'ndk;30.0.16248370' 'cmake;4.1.2' < <(yes)
+          env -u CI bash gradlew --no-scan --no-daemon --max-workers=2 -PcustomBuild="$BUILD_CODE" :androidApp:assembleStandardDebug :androidApp:testStandardDebugUnitTest
+          apk=androidApp/build/outputs/apk/standard/debug/androidApp-standard-debug.apk
+          unzip -t "$apk" lib/arm64-v8a/libmihomo-jni.so lib/arm64-v8a/libclash.so
+          cp "$apk" ../candidate.apk
+          echo "Upstream $TARGET · build $BUILD_CODE" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: candidate-${{ needs.select.outputs.code }}
+          path: candidate.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
