@@ -2502,6 +2502,35 @@ index f1e36f6e51061fe9a0a27a12b098d33734233499..431a1bb6d6502eddf91ebca7ea0b0e5d
              onGoToAlbum = { song.album?.id?.let(onNavigateToAlbum) },
              onGoToArtist = onNavigateToArtist,
          )
+diff --git a/androidApp/src/main/kotlin/com/metrolist/android/ui/screens/CrashActivity.kt b/androidApp/src/main/kotlin/com/metrolist/android/ui/screens/CrashActivity.kt
+index 5a0571a81d872ae5821e7152d6cfd9d1392c0a92..a2808afbd09f29998a9d41c8d20bef85cc06d2bb 100644
+--- a/androidApp/src/main/kotlin/com/metrolist/android/ui/screens/CrashActivity.kt
++++ b/androidApp/src/main/kotlin/com/metrolist/android/ui/screens/CrashActivity.kt
+@@ -47,7 +47,6 @@ import com.metrolist.android.ui.screens.settings.UpdateDetailsScreen
+ import com.metrolist.android.ui.theme.systemDynamicColorScheme
+ import com.metrolist.android.update.AppUpdateManager
+ import com.metrolist.android.update.AppUpdateState
+-import com.metrolist.android.update.GitHubRelease
+ import com.metrolist.android.utils.CrashHandler
+ import com.metrolist.android.utils.CrashLogUploader
+ import com.metrolist.android.utils.isAndroidTv
+@@ -310,13 +309,11 @@ private fun AppUpdateState.toCrashUpdate(): CrashUpdate =
+         AppUpdateState.Idle, AppUpdateState.Checking -> CrashUpdate.Checking
+         is AppUpdateState.UpToDate -> CrashUpdate.UpToDate
+         is AppUpdateState.Error -> CrashUpdate.Failed
+-        is AppUpdateState.Available -> CrashUpdate.Available(release.crashVersion)
+-        is AppUpdateState.Downloading -> CrashUpdate.Available(release.crashVersion, busy = true)
+-        is AppUpdateState.Downloaded -> CrashUpdate.Available(release.crashVersion, busy = installing)
++        is AppUpdateState.Available -> CrashUpdate.Available(release.version)
++        is AppUpdateState.Downloading -> CrashUpdate.Available(release.version, busy = true)
++        is AppUpdateState.Downloaded -> CrashUpdate.Available(release.version, busy = installing)
+     }
+ 
+-private val GitHubRelease.crashVersion: String? get() = version.takeUnless { isNightly }
+-
+ /** Follows the wallpaper like the app does by default. Settings stay unread, because they can be what crashed. */
+ @Composable
+ private fun rememberCrashColorScheme(darkTheme: Boolean): ColorScheme {
 diff --git a/androidApp/src/main/kotlin/com/metrolist/android/ui/screens/HomeItemMenu.kt b/androidApp/src/main/kotlin/com/metrolist/android/ui/screens/HomeItemMenu.kt
 index 0e2123e993d7a78e3cf1f6b95df48cc7b0296243..6c5c6edc92de3bf45210a7befaf0f318ea065166 100644
 --- a/androidApp/src/main/kotlin/com/metrolist/android/ui/screens/HomeItemMenu.kt
