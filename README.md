@@ -28,8 +28,8 @@ bash gradlew :androidApp:assembleStandardDebug -PcustomBuild=159
 
 ## 签名与发布
 
-仅维护者需要这一步。主分支的候选构建通过后，在 Linux 上登录 GitHub CLI，把本机原签名文件的路径设为 METROLIST_DEBUG_KEYSTORE_PATH，在定制仓库根目录运行 `bash sign-and-stage.sh 构建运行ID`。此脚本只上传已经签名且核验通过的公开 APK 数据。核对后仅提交并推送 publish.json 至 main 触发发布。请及时发布，未被引用的暂存数据不会永久保留。签名文件不能提交或上传。相同版本号只发布一次。
+仅维护者需要这一步。主分支的候选构建通过后，在 Linux 上安装 jq、zstd，登录 GitHub CLI，把本机原签名文件的路径设为 METROLIST_DEBUG_KEYSTORE_PATH，在定制仓库根目录运行 `bash sign-and-stage.sh 构建运行ID`。脚本在本地签名，将签名前后 APK 的差异和校验值写入 publish.json。请在候选文件过期前核对并仅提交此文件到 main 触发发布。签名私钥不能提交或上传。相同版本号只发布一次。
 
-发布流程要求候选构建成功且补丁一致，再核验签名、包名、版本、架构、Mihomo 和文件摘要。源码和 APK 上传齐全后才公开版本。
+发布流程要求候选构建成功且补丁一致。GitHub 在原候选包上还原签名，检查应用文件内容逐项一致，再核验签名证书、包名、版本、架构、Mihomo 和文件摘要。源码和 APK 上传齐全后才公开版本。
 
 [上游源码](https://github.com/MetrolistGroup/Metrolist) 与本仓库沿用 GNU GPL v3 许可。另见 [libmihomo-android v0.3.13](https://github.com/oviron/libmihomo-android/tree/v0.3.13)、[Mihomo](https://github.com/MetaCubeX/mihomo) 和源码内的第三方许可声明。

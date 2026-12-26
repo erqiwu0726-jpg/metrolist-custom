@@ -20,10 +20,9 @@ test ! -e "$apk"
 version=$("$tools/aapt" dump badging "${apks[0]}" | sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p")
 "$tools/apksigner" sign --ks "$METROLIST_DEBUG_KEYSTORE_PATH" --ks-key-alias androiddebugkey --v4-signing-enabled false --out "$apk" "${apks[0]}"
 digest=$(sha256sum "$apk" | cut -d' ' -f1)
-python3 verify.py "v$version" "$digest"
-split -b 4M "$apk" "$tmp/part-"
-for p in "$tmp"/part-*; do
-  base64 -w0 "$p" | jq -Rs '{encoding:"base64",content:.}' | gh api -X POST "repos/$repo/git/blobs" --input - --jq .sha >> "$tmp/parts"
-done
-jq -Rn --arg tag "v$version" --arg sha256 "$digest" --argjson run "$run" '{tag:$tag,sha256:$sha256,run:$run,parts:[inputs]}' < "$tmp/parts" > publish.json
+python3 verify.py "v$version" "$digest" "${apks[0]}"
+source_hash=$(sha256sum "${apks[0]}" | cut -d' ' -f1)
+zstd --long=27 --patch-from="${apks[0]}" "$apk" -o "$tmp/signed.zst"
+base64 -w0 "$tmp/signed.zst" | jq -Rs --arg tag "v$version" --arg sha256 "$digest" --arg candidate "$source_hash" --argjson run "$run" \
+  '{tag:$tag,sha256:$sha256,run:$run,candidate_sha256:$candidate,signature_patch:.}' > publish.json
 echo 'Review the signed file and publish.json. Only publish.json goes into git.'

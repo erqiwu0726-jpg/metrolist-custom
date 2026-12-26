@@ -37,12 +37,14 @@ jobs:
           [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
           git fetch --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$revision"
           git diff --exit-code "$revision" HEAD -- base-commit base-version prepare.sh custom.patch
-          jq -e '.parts | length > 0 and length <= 100' publish.json
-          while read -r part; do
-            [[ "$part" =~ ^[a-f0-9]{40}$ ]]
-            gh api "repos/$GITHUB_REPOSITORY/git/blobs/$part" --jq '.content' | base64 -d >> Metrolist-Custom-arm64.apk
-          done < <(jq -r '.parts[]' publish.json)
-          python3 verify.py "$tag" "$digest"
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n "candidate-${tag##*.}" -D "$RUNNER_TEMP/tested"
+          tested="$RUNNER_TEMP/tested/candidate.apk"
+          source_hash=$(jq -er .candidate_sha256 publish.json)
+          [[ "$source_hash" =~ ^[0-9a-f]{64}$ ]]
+          echo "$source_hash  $tested" | sha256sum -c -
+          jq -er .signature_patch publish.json | base64 -d > "$RUNNER_TEMP/signed.zst"
+          zstd -d --long=27 --patch-from="$tested" "$RUNNER_TEMP/signed.zst" -o Metrolist-Custom-arm64.apk
+          python3 verify.py "$tag" "$digest" "$tested"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Collect corresponding source and notices

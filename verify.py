@@ -30,8 +30,9 @@ def verify(apk, tag, expected):
               key=lambda p: tuple(map(int, p.name.split("."))))
     def run(tool, *args):
         return subprocess.check_output([str(sdk / tool), *args, str(apk)], text=True)
-    cert = run("apksigner", "verify", "--print-certs")
-    require(re.findall(r"Signer #\d+ certificate SHA-256 digest: ([0-9a-f]+)", cert) == [CERT], "Unexpected signer")
+    cert = run("apksigner", "verify", "--verbose", "--print-certs")
+    signers = re.findall(r"^(?:V[\d.]+ )?Signer(?: #\d+)?:? certificate SHA-256 digest: ([0-9a-f]+)$", cert, re.M)
+    require(re.search(r"^Number of signers: 1$", cert, re.M) and signers == [CERT], "Unexpected signer")
     run("zipalign", "-c", "-P", "16", "4")
     info = run("aapt", "dump", "badging")
     require(f"package: name='{PACKAGE}' versionCode='{match[2]}' versionName='{tag[1:]}'" in info, "Incorrect Android package or version")
@@ -45,5 +46,23 @@ def verify(apk, tag, expected):
     print("Verified", tag, PACKAGE, digest)
 
 
+def verify_candidate(original, signed):
+    """Only signing metadata may differ from the tested APK."""
+    def contents(path):
+        with zipfile.ZipFile(path) as z:
+            files = {}
+            for entry in z.infolist():
+                name = entry.filename
+                if re.fullmatch(r"META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))", name, re.I):
+                    continue
+                require(name not in files, "Duplicate ZIP entry")
+                with z.open(entry) as stream:
+                    files[name] = hashlib.file_digest(stream, "sha256").digest()
+            return files
+    require(contents(original) == contents(signed), "Signed APK differs from the tested app")
+
+
 if __name__ == "__main__":
     verify(Path(NAME), sys.argv[1], sys.argv[2])
+    if len(sys.argv) > 3:
+        verify_candidate(Path(sys.argv[3]), Path(NAME))

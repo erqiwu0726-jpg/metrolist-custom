@@ -1,12 +1,11 @@
 *.apk
 *.idsig
 *.keystore
-*.jks
 *.p12
+*.jks
 *.pem
 *.key
-*.env
-.env
+key.properties
 local.properties
 Metrolist-source.tar.gz
 __pycache__/
