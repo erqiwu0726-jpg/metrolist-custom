@@ -1,0 +1,85 @@
+name: Publish verified custom APK
+on:
+  push:
+    branches: [main]
+    paths: [publish.json]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: publish-android
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      digest: ${{ steps.release.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch the signed package and validate the tested revision
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(jq -er .tag publish.json)
+          digest=$(jq -er .sha256 publish.json)
+          run=$(jq -er .run publish.json)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-custom\.[1-9][0-9]{0,8}$ ]]
+          [[ "$digest" =~ ^[0-9a-f]{64}$ && "$run" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "$RUNNER_TEMP/run.json"
+          revision=$(jq -er 'select(.path==".github/workflows/candidate.yml" and .conclusion=="success" and .head_branch=="main") | .head_sha' "$RUNNER_TEMP/run.json")
+          [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
+          git fetch --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$revision"
+          git diff --exit-code "$revision" HEAD -- base-commit base-version prepare.sh custom.patch
+          jq -e '.parts | length > 0 and length <= 100' publish.json
+          while read -r part; do
+            [[ "$part" =~ ^[a-f0-9]{40}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/git/blobs/$part" --jq '.content' | base64 -d >> Metrolist-Custom-arm64.apk
+          done < <(jq -r '.parts[]' publish.json)
+          python3 verify.py "$tag" "$digest"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Collect corresponding source and notices
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash pack-source.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verified-release
+          path: |
+            Metrolist-Custom-arm64.apk
+            Metrolist-source.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+  publish:
+    needs: verify
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Publish both files together
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n verified-release
+          echo "$DIGEST  Metrolist-Custom-arm64.apk" | sha256sum -c -
+          test -s Metrolist-source.tar.gz
+          prev=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft==false and .prerelease==false and (.tag_name | test("-custom[.][0-9]+$"))) | .tag_name | split(".") | last | tonumber] | max // 155')
+          (( ${TAG##*.} > prev ))
+          echo '适用于 Android ARM64。保留内置 Mihomo、订阅和手动节点选择、封面分享、音乐榜单及歌词翻译。请下载 Metrolist-Custom-arm64.apk 覆盖安装同签名定制版。' > notes.md
+          echo >> notes.md
+          echo "SHA-256: $DIGEST" >> notes.md
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Metrolist ${TAG#v} · ARM64" --notes-file notes.md --draft Metrolist-Custom-arm64.apk Metrolist-source.tar.gz
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --latest

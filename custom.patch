@@ -1,5 +1,5 @@
 diff --git a/androidApp/build.gradle.kts b/androidApp/build.gradle.kts
-index e8a9eba654f9949acada7789c9ff89c49e8b29eb..ea34e6bf7e299cca3e2b2a298156f6b4b9cd4e86 100644
+index e8a9eba654f9949acada7789c9ff89c49e8b29eb..4689a3ea7447265ee86fac44a53adccce1324f92 100644
 --- a/androidApp/build.gradle.kts
 +++ b/androidApp/build.gradle.kts
 @@ -320,14 +320,13 @@ val bundledLanguageTags =
@@ -49,16 +49,18 @@ index e8a9eba654f9949acada7789c9ff89c49e8b29eb..ea34e6bf7e299cca3e2b2a298156f6b4
      buildTypes {
          release {
              isMinifyEnabled = true
-@@ -438,7 +447,7 @@ android {
+@@ -437,8 +446,9 @@ android {
+             matchingFallbacks += "release"
          }
          debug {
++            isDebuggable = false
              applicationIdSuffix = ".debug"
 -            manifestPlaceholders["appLabel"] = "@string/app_name_debug"
 +            manifestPlaceholders["appLabel"] = providers.environmentVariable("METROLIST_APP_NAME").getOrElse("Metrolist 音乐")
          }
      }
  
-@@ -492,6 +501,8 @@ android {
+@@ -492,6 +502,8 @@ android {
          }
      }
  
@@ -67,7 +69,7 @@ index e8a9eba654f9949acada7789c9ff89c49e8b29eb..ea34e6bf7e299cca3e2b2a298156f6b4
      lint {
          baseline = file("lint-baseline.xml")
          // Test sources are not shipped; analyzing them doubled lint time in CI.
-@@ -591,6 +602,9 @@ val standardReleaseImplementation = configurations.create("standardReleaseImplem
+@@ -591,6 +603,9 @@ val standardReleaseImplementation = configurations.create("standardReleaseImplem
  val standardBenchmarkImplementation = configurations.create("standardBenchmarkImplementation")
  
  dependencies {
