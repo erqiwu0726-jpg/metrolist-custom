@@ -1,0 +1,30 @@
+name: Check upstream stable
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/upstream.yml
+      - base-version
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Compare stable releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream=$(gh api repos/MetrolistGroup/Metrolist/releases/latest --jq .tag_name)
+          [[ "$upstream" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" > "$RUNNER_TEMP/releases.json"
+          current=$(jq -sr '[.[][] | select(.draft == false and .prerelease == false and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+-custom[.][1-9][0-9]*$")) and any(.assets[]; .state == "uploaded" and .name == "Metrolist-Custom-arm64.apk"))] | max_by(.tag_name | split(".") | last | tonumber) | .tag_name // "none"' "$RUNNER_TEMP/releases.json")
+          echo "Official stable: $upstream · Custom: $current" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${current%-custom.*}" != "$upstream" ]]; then
+            echo "Custom build pending for $upstream." >> "$GITHUB_STEP_SUMMARY"
+          fi
