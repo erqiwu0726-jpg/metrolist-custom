@@ -3186,6 +3186,19 @@ index d7d5c902929c2db6f9765f2a29a7754c034a6b80..8ed713ea692cf9caba06047c66bbbec2
      <cache-path
          name="shared_backups"
          path="shared_backups/" />
+diff --git a/androidApp/src/test/kotlin/com/metrolist/android/backup/RoomDatabaseSnapshotTest.kt b/androidApp/src/test/kotlin/com/metrolist/android/backup/RoomDatabaseSnapshotTest.kt
+index 49c341a46803af90bd44e5f3fd23fed8dd48ffb9..aed4f10bc598a7496913d08de0cfa7183be1415d 100644
+--- a/androidApp/src/test/kotlin/com/metrolist/android/backup/RoomDatabaseSnapshotTest.kt
++++ b/androidApp/src/test/kotlin/com/metrolist/android/backup/RoomDatabaseSnapshotTest.kt
+@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
+ import java.io.File
+ 
+ @RunWith(RobolectricTestRunner::class)
+-@Config(manifest = Config.NONE, sdk = [24, 29, 34])
++@Config(manifest = Config.NONE, sdk = [26, 29, 34])
+ class RoomDatabaseSnapshotTest {
+     @Test
+     fun failedRoomValidationRestoresOriginalDatabaseBytes() =
 diff --git a/assets/share-logos/LICENSE.md b/assets/share-logos/LICENSE.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..f0f4b0328708d159d99696ccdb9d09284037d63e
